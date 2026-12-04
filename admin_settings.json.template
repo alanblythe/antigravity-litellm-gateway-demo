@@ -2,7 +2,7 @@
   "gateway": {
     "enabled": true,
     "url": "http://localhost:4000",
-    "apiKey": "sk-enterprise-demo-key",
+    "apiKey": "sk-antigravity-dev-key",
     "wireProtocol": "openai",
     "customHeaders": {
       "X-Cost-Center": "OpenSource-Demo"
@@ -13,7 +13,8 @@
     "list": [
       { "modelId": "gemini-3.8-flash" },
       { "modelId": "gemini-3.1-pro-preview" },
-      { "modelId": "gemini-3.1-flash-lite" }
+      { "modelId": "gemini-3.1-flash-lite" },
+      { "modelId": "gpt-oss-120b-maas", "maxTokens": 131072 }
     ]
   }
 }

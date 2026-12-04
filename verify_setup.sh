@@ -6,7 +6,7 @@
 set -euo pipefail
 
 GATEWAY_URL="${AGY_LLM_GATEWAY_URL:-http://localhost:4000}"
-API_KEY="${AGY_LLM_GATEWAY_API_KEY:-sk-enterprise-demo-key}"
+API_KEY="${AGY_LLM_GATEWAY_API_KEY:-sk-antigravity-dev-key}"
 ADC_PATH="${GOOGLE_APPLICATION_CREDENTIALS:-${HOME}/.config/gcloud/application_default_credentials.json}"
 MODELS=("gemini-3.8-flash" "gemini-3.1-pro-preview" "gemini-3.1-flash-lite")
 ERRORS=0
@@ -86,7 +86,25 @@ else
   exit 1
 fi
 
-echo -e "\n3. Inspecting Registered Model Catalog..."
+echo -e "\n3. Ensuring Developer Virtual Key exists..."
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -x "${SCRIPT_DIR}/setup_dev_key.sh" ]]; then
+  if "${SCRIPT_DIR}/setup_dev_key.sh"; then
+    pass "Developer virtual key verified (${API_KEY})"
+  else
+    fail "Could not provision developer virtual key (${API_KEY})"
+  fi
+elif [[ -f "${SCRIPT_DIR}/setup_dev_key.sh" ]]; then
+  if bash "${SCRIPT_DIR}/setup_dev_key.sh"; then
+    pass "Developer virtual key verified (${API_KEY})"
+  else
+    fail "Could not provision developer virtual key (${API_KEY})"
+  fi
+else
+  warn "setup_dev_key.sh not found; proceeding with existing key"
+fi
+
+echo -e "\n4. Inspecting Registered Model Catalog..."
 TMP_MODELS=$(mktemp)
 trap 'rm -f "${TMP_MODELS}"' EXIT
 
@@ -106,7 +124,7 @@ else
   cat "${TMP_MODELS}" 2>/dev/null || true
 fi
 
-echo -e "\n4. Running Smoke Tests Across Configured Models..."
+echo -e "\n5. Running Smoke Tests Across Configured Models..."
 for MODEL in "${MODELS[@]}"; do
   echo -n "  Testing model: ${MODEL} ... "
   TMP_OUT=$(mktemp)

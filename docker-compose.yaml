@@ -1,6 +1,6 @@
 services:
   litellm:
-    image: ghcr.io/berriai/litellm:main-latest
+    image: ghcr.io/berriai/litellm-database:v1.108.9
     container_name: antigravity-litellm-gateway
     restart: unless-stopped
     ports:
@@ -9,8 +9,29 @@ services:
       - ./litellm_config.yaml:/app/config.yaml:ro
       - "${GOOGLE_APPLICATION_CREDENTIALS:?Error: GOOGLE_APPLICATION_CREDENTIALS must be set in environment or .env}:/root/.config/gcloud/application_default_credentials.json:ro"
     environment:
+      DATABASE_URL: "postgresql://litellm:${POSTGRES_PASSWORD:-litellm_password}@postgres:5432/litellm"
+      LITELLM_SALT_KEY: "${LITELLM_SALT_KEY:-sk-enterprise-demo-salt-key}"
+      UI_USERNAME: "${UI_USERNAME:-admin}"
+      UI_PASSWORD: "${UI_PASSWORD:-sk-enterprise-demo-key}"
+      STORE_MODEL_IN_DB: "False"
       GOOGLE_APPLICATION_CREDENTIALS: /root/.config/gcloud/application_default_credentials.json
       VERTEX_PROJECT: "${VERTEX_PROJECT:?Error: VERTEX_PROJECT must be set in environment or .env}"
       VERTEX_LOCATION: "${VERTEX_LOCATION:-us-central1}"
       LITELLM_MASTER_KEY: "${LITELLM_MASTER_KEY:-sk-enterprise-demo-key}"
     command: ["--config", "/app/config.yaml", "--port", "4000", "--detailed_debug"]
+    depends_on:
+      - postgres
+
+  postgres:
+    image: cgr.dev/chainguard/postgres:latest
+    container_name: antigravity-litellm-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: litellm
+      POSTGRES_USER: litellm
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-litellm_password}"
+    volumes:
+      - litellm_db_data:/var/lib/postgresql/data
+
+volumes:
+  litellm_db_data:

@@ -1,7 +1,7 @@
 # Antigravity + LiteLLM Enterprise Gateway Sandbox
 
 > [!IMPORTANT]
-> Accurate as of 10/16/2026.
+> Accurate as of 12/4/2026.
 >
 > **Disclaimer:** I work for Google, but this is a personal open-source repository licensed under [Apache-2.0](LICENSE). This is not an officially supported Google product, and it is provided as-is without warranty.
 
@@ -55,7 +55,7 @@
 
 * **Zero Interactive Browser OAuth:** Suppresses 3-legged Google login on developer workstations; authentication terminates at the proxy via an enterprise API key (`AGY_LLM_GATEWAY_API_KEY`).
 * **OpenAI Wire Protocol Translation:** Bridges Antigravity client requests (`/v1/chat/completions`) upstream to **Google Cloud Vertex AI** using Application Default Credentials (ADC).
-* **Multi-Model Support:** Configured for `gemini-3.8-flash` (Primary Agent), `gemini-3.1-pro-preview` (Reasoning), and `gemini-3.1-flash-lite` (Fast Utility).
+* **Multi-Model Support:** Configured for `gemini-3.8-flash` (Primary Agent), `gemini-3.1-pro-preview` (Reasoning), `gemini-3.1-flash-lite` (Fast Utility), and `gpt-oss-120b-maas` (open-weight Model Garden MaaS via `global` endpoint; requires enabling the model in Vertex AI Model Garden in your `VERTEX_PROJECT`).
 * **Live Attribution:** Preserves client attribution headers (`User-Agent: Antigravity/...`) to draw against governed Gemini Enterprise contracts.
 * **Integrated Admin Dashboard:** Bundles a PostgreSQL-backed LiteLLM Web UI at `http://localhost:4000/ui/` for key generation, spend tracking, and model exploration.
 
@@ -96,6 +96,7 @@ Or test an individual model (standard or streaming):
 ```bash
 ./test_gateway.sh gemini-3.8-flash
 ./test_gateway.sh --stream gemini-3.8-flash
+./test_gateway.sh gpt-oss-120b-maas  # requires Model Garden MaaS model enabled in VERTEX_PROJECT
 ```
 
 ### 3. Connect Antigravity CLI
@@ -123,10 +124,25 @@ Navigate to the web dashboard in your browser:
 
 ## ⚙️ Client Configuration & Governance
 
-Antigravity clients discover gateway configuration through two mechanisms:
+Antigravity clients discover gateway configuration through two mechanisms. **For local sandbox testing, use `env_overrides.sh`** so your host's system-wide Antigravity settings remain untouched.
 
-### 1. System-Wide `admin_settings.json` (Recommended for MDM)
-Deploy `admin_settings.json` to the standard OS path via MDM (Jamf, Intune, Ansible):
+### 1. Shell Environment Overrides (Standard for Local Testing)
+Source [env_overrides.sh](env_overrides.sh) in your terminal to scope `AGY_LLM_GATEWAY_*` variables strictly to that shell session:
+```bash
+source env_overrides.sh
+```
+
+| Variable | Description |
+| :--- | :--- |
+| `AGY_LLM_GATEWAY_URL` | Base URL of the gateway (`http://localhost:4000` or Cloud Run URL). Activates Gateway Mode. |
+| `AGY_LLM_GATEWAY_WIRE_PROTOCOL` | Wire protocol format (`openai` or `genai`). |
+| `AGY_LLM_GATEWAY_API_KEY` | Bearer authentication API key. |
+| `AGY_LLM_GATEWAY_HEADERS` | Custom headers as JSON string (`'{"X-Cost-Center":"Core"}'`). |
+| `AGY_LLM_GATEWAY_MODELS` | Comma-separated list of model IDs available in the client selector. |
+| `AGY_LLM_GATEWAY_CA_CERT` | Path to private corporate CA certificate bundle (fallback: `SSL_CERT_FILE`). |
+
+### 2. System-Wide `admin_settings.json` (Optional / MDM Fleet Rollout)
+For persistent machine-wide enforcement via MDM (Jamf, Intune, Ansible), copy `admin_settings.json.template` to the standard OS path:
 * **Linux:** `/etc/antigravity/admin_settings.json`
 * **macOS:** `/Library/Application Support/Antigravity/admin_settings.json`
 * **Windows:** `%ProgramData%\Antigravity\admin_settings.json`
@@ -147,23 +163,12 @@ Deploy `admin_settings.json` to the standard OS path via MDM (Jamf, Intune, Ansi
     "list": [
       { "modelId": "gemini-3.8-flash" },
       { "modelId": "gemini-3.1-pro-preview" },
-      { "modelId": "gemini-3.1-flash-lite" }
+      { "modelId": "gemini-3.1-flash-lite" },
+      { "modelId": "gpt-oss-120b-maas", "maxTokens": 131072 }
     ]
   }
 }
 ```
-
-### 2. Dynamic Environment Variables
-Overrides for sandboxes, containerized runners, and testing:
-
-| Variable | Description |
-| :--- | :--- |
-| `AGY_LLM_GATEWAY_URL` | Base URL of the gateway (`http://localhost:4000` or Cloud Run URL). Activates Gateway Mode. |
-| `AGY_LLM_GATEWAY_WIRE_PROTOCOL` | Wire protocol format (`openai` or `genai`). |
-| `AGY_LLM_GATEWAY_API_KEY` | Bearer authentication API key. |
-| `AGY_LLM_GATEWAY_HEADERS` | Custom headers as JSON string (`'{"X-Cost-Center":"Core"}'`). |
-| `AGY_LLM_GATEWAY_MODELS` | Comma-separated list of model IDs available in the client selector. |
-| `AGY_LLM_GATEWAY_CA_CERT` | Path to private corporate CA certificate bundle (fallback: `SSL_CERT_FILE`). |
 
 ---
 
