@@ -15,3 +15,8 @@ disable_browser        = true
 disable_remote_control = true
 disable_remote_agents  = true
 route_web_fetch        = true
+
+# Optional: run a lightweight Squid forward proxy on port 3128 (zero TLS MITM)
+# to block Antigravity auto-updater domains and log/filter outbound HTTP/HTTPS.
+enable_egress_proxy = false
+# allowed_egress_domains = [".googleapis.com", ".example.com"]

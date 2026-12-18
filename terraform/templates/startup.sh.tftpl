@@ -43,4 +43,37 @@ install -d -m 755 -o root -g root /etc/antigravity
 echo "${vm_admin_settings_b64}" | base64 -d > /etc/antigravity/admin_settings.json
 chown root:root /etc/antigravity/admin_settings.json
 chmod 644 /etc/antigravity/admin_settings.json
+cat > /etc/profile.d/antigravity.sh <<'PROFILE'
+export AGY_CLI_DISABLE_AUTO_UPDATE=true
+PROFILE
+chmod 644 /etc/profile.d/antigravity.sh
+%{ endif ~}
+
+%{ if enable_egress_proxy ~}
+install -d -m 755 /etc/antigravity-proxy
+echo "${squid_conf_b64}" | base64 -d > /etc/antigravity-proxy/squid.conf
+chmod 644 /etc/antigravity-proxy/squid.conf
+
+cat > /etc/systemd/system/antigravity-egress-proxy.service <<EOF
+[Unit]
+Description=Antigravity Explicit Forward Proxy (Squid, zero TLS MITM)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Restart=always
+RestartSec=5
+ExecStartPre=-/usr/bin/podman rm -f antigravity-egress-proxy
+ExecStart=/usr/bin/podman run --rm --name antigravity-egress-proxy \
+  --network=host \
+  -v /etc/antigravity-proxy/squid.conf:/etc/squid/squid.conf:ro \
+  ${squid_image}
+ExecStop=/usr/bin/podman stop -t 10 antigravity-egress-proxy
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now antigravity-egress-proxy.service
 %{ endif ~}

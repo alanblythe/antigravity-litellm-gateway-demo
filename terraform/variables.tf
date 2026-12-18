@@ -116,6 +116,33 @@ variable "route_web_fetch" {
   default     = true
 }
 
+variable "enable_egress_proxy" {
+  description = "When true, runs a lightweight Squid explicit forward proxy container on port 3128 (zero TLS MITM / zero custom CA) to block auto-updater domains and optionally enforce an egress domain allowlist."
+  type        = bool
+  default     = false
+}
+
+variable "squid_image" {
+  description = "Container image for the optional Squid forward proxy."
+  type        = string
+  default     = "ubuntu/squid:6.10-24.10_beta"
+}
+
+variable "blocked_egress_domains" {
+  description = "Domains denied by the Squid forward proxy at the HTTPS CONNECT layer when enable_egress_proxy = true."
+  type        = list(string)
+  default = [
+    "antigravity-hub-auto-updater-974169037036.us-central1.run.app",
+    "antigravity-cli-auto-updater-974169037036.us-central1.run.app",
+  ]
+}
+
+variable "allowed_egress_domains" {
+  description = "Optional strict allowlist of destination domains for the Squid forward proxy. When empty (default), Squid operates in denylist mode (blocking blocked_egress_domains and allowing other egress). When non-empty, only listed domains are permitted."
+  type        = list(string)
+  default     = []
+}
+
 variable "models" {
   description = "Approved Vertex AI model fleet exposed through LiteLLM and MDM admin_settings.json."
   type = list(object({

@@ -208,6 +208,9 @@ Switch modes with a single variable (`deployment_mode`):
 | `disable_remote_control` | `true` | Sets `featureControls.remoteControlEnabled = false` |
 | `disable_remote_agents` | `true` | Sets `featureControls.remoteAgentsEnabled = false` |
 | `route_web_fetch` | `true` | Sets `gateway.routeWebFetch = true` (removes direct web-fetch egress when no forward proxy is configured) |
+| `enable_egress_proxy` | `false` | Runs a lightweight Squid forward proxy container on port `3128` (zero TLS MITM / zero custom CA), injects `proxy.address` into `admin_settings.json`, and blocks auto-updater domains at the HTTPS `CONNECT` layer |
+| `blocked_egress_domains` | Antigravity Hub & CLI auto-updater hosts | Domains denied (`HTTP 403`) by the Squid proxy when `enable_egress_proxy = true` |
+| `allowed_egress_domains` | `[]` | Optional strict allowlist for Squid (empty = denylist mode; non-empty = allow only listed domains) |
 
 > [!NOTE]
 > **Enterprise Gateway `permissionPreset` behavior:** In Enterprise Gateway sessions (`gateway.enabled: true`), any MDM `permissionPreset` ceiling below `"turbo"` (`"default"`, `"request_review"`, or `"auto"`) currently enforces review/sandbox prompts (`Request Review`) and disables both `Turbo` and `Auto` mode. Leaving `permissionPreset` unset or setting `"turbo"` allows `Auto` mode, but does not cap `Turbo`.

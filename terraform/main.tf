@@ -11,6 +11,36 @@ locals {
   vm_internal_ip  = google_compute_instance.gateway.network_interface[0].network_ip
   network_tag     = "${var.vm_name}-tag"
 
+  squid_conf = join("\n", concat(
+    [
+      "http_port ${local.litellm_bind}:3128",
+      "access_log stdio:/var/log/squid/access.log",
+      "cache deny all",
+      "acl SSL_ports port 443",
+      "acl CONNECT method CONNECT",
+      "http_access deny CONNECT !SSL_ports",
+    ],
+    [for d in var.blocked_egress_domains : "acl blocked_domains dstdomain ${d}"],
+    length(var.blocked_egress_domains) > 0 ? ["http_access deny blocked_domains"] : [],
+    [for d in var.allowed_egress_domains : "acl allowed_domains dstdomain ${d}"],
+    length(var.allowed_egress_domains) > 0
+    ? ["http_access allow allowed_domains", "http_access deny all"]
+    : ["http_access allow all"],
+    [""]
+  ))
+
+  vm_proxy_block = var.enable_egress_proxy ? {
+    proxy = {
+      address = "http://127.0.0.1:3128"
+    }
+  } : {}
+
+  workstation_proxy_block = var.enable_egress_proxy && !local.is_ssh_enclave ? {
+    proxy = {
+      address = "http://${local.vm_internal_ip}:3128"
+    }
+  } : {}
+
   litellm_config_yaml = yamlencode({
     model_list = [
       for m in var.models : {
@@ -74,6 +104,7 @@ locals {
       }
       models = local.model_catalog
     },
+    local.vm_proxy_block,
     local.governance_blocks
   )
 
@@ -120,6 +151,7 @@ locals {
       }
       models = local.model_catalog
     },
+    local.workstation_proxy_block,
     local.governance_blocks
   ))
 }
@@ -167,7 +199,7 @@ resource "google_compute_firewall" "allow_standard_gateway" {
 
   allow {
     protocol = "tcp"
-    ports    = ["4000"]
+    ports    = var.enable_egress_proxy ? ["4000", "3128"] : ["4000"]
   }
 
   source_ranges = var.allowed_gateway_cidrs
@@ -217,6 +249,9 @@ resource "google_compute_instance" "gateway" {
     litellm_config_b64    = base64encode(local.litellm_config_yaml)
     install_vm_mdm        = local.is_ssh_enclave
     vm_admin_settings_b64 = base64encode(jsonencode(local.remote_vm_admin_settings))
+    enable_egress_proxy   = var.enable_egress_proxy
+    squid_image           = var.squid_image
+    squid_conf_b64        = base64encode(local.squid_conf)
   })
 
   depends_on = [
