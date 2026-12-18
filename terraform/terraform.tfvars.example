@@ -1,0 +1,17 @@
+project_id = "your-gcp-project-id"
+region     = "us-central1"
+zone       = "us-central1-a"
+
+# Choose "ssh_enclave" (local laptop blocked, Remote-SSH to private Linux VM)
+# or "standard_gateway" (laptops connect directly to LiteLLM on port 4000)
+deployment_mode = "ssh_enclave"
+
+# Maximum MDM permission ceiling: "request_review" | "default" | "auto" | "turbo"
+# Note: in Enterprise Gateway mode, ceilings below "turbo" currently disable Auto
+# mode and lock permissions to Request Review / sandboxed prompts (blocking Turbo).
+permission_preset = "default"
+
+disable_browser        = true
+disable_remote_control = true
+disable_remote_agents  = true
+route_web_fetch        = true

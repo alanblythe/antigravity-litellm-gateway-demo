@@ -1,7 +1,7 @@
 # Antigravity + LiteLLM Enterprise Gateway Sandbox
 
 > [!IMPORTANT]
-> Accurate as of 12/4/2026.
+> Accurate as of 12/18/2026.
 >
 > **Disclaimer:** I work for Google, but this is a personal open-source repository licensed under [Apache-2.0](LICENSE). This is not an officially supported Google product, and it is provided as-is without warranty.
 
@@ -74,6 +74,8 @@
 
 ### 1. Configure and Launch the LiteLLM Gateway
 ```bash
+cd local
+
 # Optional: copy .env.example to .env
 cp .env.example .env
 
@@ -142,7 +144,7 @@ source env_overrides.sh
 | `AGY_LLM_GATEWAY_CA_CERT` | Path to private corporate CA certificate bundle (fallback: `SSL_CERT_FILE`). |
 
 ### 2. System-Wide `admin_settings.json` (Optional / MDM Fleet Rollout)
-For persistent machine-wide enforcement via MDM (Jamf, Intune, Ansible), copy `admin_settings.json.template` to the standard OS path:
+For persistent machine-wide enforcement via MDM (Jamf, Intune, Ansible), copy `local/admin_settings.json.template` to the standard OS path:
 * **Linux:** `/etc/antigravity/admin_settings.json`
 * **macOS:** `/Library/Application Support/Antigravity/admin_settings.json`
 * **Windows:** `%ProgramData%\Antigravity\admin_settings.json`
@@ -154,21 +156,88 @@ For persistent machine-wide enforcement via MDM (Jamf, Intune, Ansible), copy `a
     "url": "http://localhost:4000",
     "apiKey": "sk-antigravity-dev-key",
     "wireProtocol": "openai",
+    "routeWebFetch": true,
     "customHeaders": {
       "X-Cost-Center": "Software-Architecture-Engineering"
     }
   },
   "models": {
-    "defaultModelId": "gemini-3.8-flash",
+    "defaultModelId": "gemini-4-neon",
     "list": [
-      { "modelId": "gemini-3.8-flash" },
-      { "modelId": "gemini-3.1-pro-preview" },
-      { "modelId": "gemini-3.1-flash-lite" },
+      { "modelId": "gemini-4-neon", "displayName": "Gemini 4 Neon (LiteLLM Gateway)", "provider": "google", "supportsThinking": true },
+      { "modelId": "gemini-4-carbon", "displayName": "Gemini 4 Carbon (LiteLLM Gateway)", "provider": "google", "supportsThinking": true },
+      { "modelId": "gemini-4-hydrogen", "displayName": "Gemini 4 Hydrogen (LiteLLM Gateway)", "provider": "google" },
       { "modelId": "gpt-oss-120b-maas", "maxTokens": 131072 }
     ]
+  },
+  "agentControls": {
+    "permissionPreset": "default",
+    "remotePermissionPreset": "auto"
+  },
+  "browserControls": {
+    "browserEnabled": false
+  },
+  "featureControls": {
+    "remoteControlEnabled": false,
+    "remoteAgentsEnabled": false
   }
 }
 ```
+
+---
+
+## 🏗️ Terraform Deployment Modes (`standard_gateway` vs. `ssh_enclave`)
+
+For cloud-hosted GCE deployments, the [`terraform/`](terraform/) stack provisions a shielded Ubuntu 24.04 VM with a least-privilege Vertex AI service account (`roles/aiplatform.user`, zero static keys), runs LiteLLM via Podman + `systemd`, and generates ready-to-run workstation MDM install and restore scripts.
+
+Switch modes with a single variable (`deployment_mode`):
+
+| Mode | LiteLLM Bind | Workstation `admin_settings.json` | Remote VM `/etc/antigravity/admin_settings.json` | Use Case |
+| :--- | :--- | :--- | :--- | :--- |
+| **Local Sandbox** (`local/`) | `127.0.0.1:4000` on laptop | Optional local override | N/A | 2-minute local prototyping and Admin UI testing |
+| **`standard_gateway`** (`terraform/`) | `0.0.0.0:4000` on GCE VM (VPC-scoped firewall) | Routes directly to VM `http://<vm_ip>:4000` with governance locks | Not installed | Regulated laptops routing inference to a shared VPC LiteLLM VM |
+| **`ssh_enclave`** (`terraform/`, default) | `127.0.0.1:4000` on private-IP GCE VM (IAP SSH only) | Blocks local inference (`http://127.0.0.1:1` + `disableConsumerLogin: true`) while keeping Remote-SSH usable | Installed automatically with loopback LiteLLM + full MDM governance locks | InfoSec-hardened SSH-only workflow where code and inference never execute on the local laptop |
+
+### Key Terraform Variables (`terraform/variables.tf`)
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `deployment_mode` | `"ssh_enclave"` | `"ssh_enclave"` or `"standard_gateway"` |
+| `permission_preset` | `"default"` | MDM `agentControls.permissionPreset` ceiling (`"request_review"`, `"default"`, `"auto"`, `"turbo"`) |
+| `disable_browser` | `true` | Sets `browserControls.browserEnabled = false` |
+| `disable_remote_control` | `true` | Sets `featureControls.remoteControlEnabled = false` |
+| `disable_remote_agents` | `true` | Sets `featureControls.remoteAgentsEnabled = false` |
+| `route_web_fetch` | `true` | Sets `gateway.routeWebFetch = true` (removes direct web-fetch egress when no forward proxy is configured) |
+
+> [!NOTE]
+> **Enterprise Gateway `permissionPreset` behavior:** In Enterprise Gateway sessions (`gateway.enabled: true`), any MDM `permissionPreset` ceiling below `"turbo"` (`"default"`, `"request_review"`, or `"auto"`) currently enforces review/sandbox prompts (`Request Review`) and disables both `Turbo` and `Auto` mode. Leaving `permissionPreset` unset or setting `"turbo"` allows `Auto` mode, but does not cap `Turbo`.
+
+### Quickstart (`terraform/`)
+
+```bash
+cd terraform
+cp terraform.tfvars.example terraform.tfvars
+# Edit project_id (and optionally deployment_mode / permission_preset)
+
+terraform init
+terraform apply
+```
+
+`terraform apply` generates gitignored workstation helper files under `terraform/generated/`:
+* `terraform/generated/workstation_admin_settings.json` (mode-appropriate MDM policy)
+* `terraform/generated/install_workstation_mdm.sh` (backs up existing `admin_settings.json` and installs the generated policy on macOS or Linux)
+* `terraform/generated/restore_workstation_mdm.sh` (restores your prior `admin_settings.json` backup)
+* `terraform/generated/ssh_config_snippet` (ready-to-append `~/.ssh/config` IAP tunnel entry)
+
+### Verified `ssh_enclave` End-to-End Behavior
+
+**1. Local laptop execution blocked (zero Google OAuth fallback, Desktop Remote-SSH launcher stays usable):**
+
+![Local workstation blocked by MDM gateway policy](docs/images/local-workstation-blocked.png)
+
+**2. Remote-SSH session to the enclave VM routes through LiteLLM (`Gemini 4 Neon`) with permissions locked (`Request Review`, `Turbo` disabled):**
+
+![Remote-SSH enclave session routing through LiteLLM with locked permissions](docs/images/remote-ssh-enclave-locked.png)
 
 ---
 
@@ -176,21 +245,33 @@ For persistent machine-wide enforcement via MDM (Jamf, Intune, Ansible), copy `a
 
 ```
 .
-├── BRIEFING.md                   # Comprehensive Cloud Run architecture & deployment guide
-├── README.md                     # This document: Sandbox quickstart and architecture
-├── admin_settings.json.template  # Reference template for system-wide admin_settings.json
-├── docker-compose.yaml           # Podman/Docker Compose stack (LiteLLM + PostgreSQL)
-├── litellm_config.yaml           # LiteLLM model routing definitions to Vertex AI
-├── env_overrides.sh              # Shell script exporting AGY_LLM_GATEWAY_* variables
-├── .env.example                  # Environment configuration template
-├── setup_dev_key.sh              # Idempotent developer virtual key provisioner
-├── test_gateway.sh               # Ingress smoke test script (curl standard & streaming)
-└── verify_setup.sh               # Comprehensive automated preflight verification script
+├── AGENTS.md                             # Agent workspace instructions
+├── BRIEFING.md                           # Comprehensive Cloud Run architecture & deployment guide
+├── LICENSE                               # Apache-2.0 license
+├── README.md                             # Sandbox quickstart, Terraform modes, and governance reference
+├── docs/
+│   └── images/                           # End-to-end SSH enclave verification screenshots
+├── local/                                # Local Podman/Docker Compose sandbox
+│   ├── docker-compose.yaml               # LiteLLM + PostgreSQL stack
+│   ├── litellm_config.yaml               # LiteLLM model routing definitions to Vertex AI (Gemini 4)
+│   ├── admin_settings.json.template      # Reference template for system-wide admin_settings.json
+│   ├── .env.example                      # Environment configuration template
+│   ├── env_overrides.sh                  # Shell script exporting AGY_LLM_GATEWAY_* variables
+│   ├── setup_dev_key.sh                  # Idempotent developer virtual key provisioner
+│   ├── test_gateway.sh                   # Ingress smoke test script (curl standard & streaming)
+│   └── verify_setup.sh                   # Comprehensive automated preflight verification script
+└── terraform/                            # Dual-mode GCE IaC (ssh_enclave vs. standard_gateway)
+    ├── main.tf                           # VM, least-privilege SA, IAP firewall, and generated MDM scripts
+    ├── variables.tf                      # Mode, governance, and model fleet variables
+    ├── outputs.tf                        # Generated script paths and next-step commands
+    ├── versions.tf                       # Provider and Terraform version constraints
+    ├── terraform.tfvars.example          # Sample variable configuration
+    └── templates/                        # VM startup and workstation MDM install/restore templates
 ```
 
 ---
 
 ## 🛑 Tear Down
 ```bash
-podman compose down
+cd local && podman compose down
 ```

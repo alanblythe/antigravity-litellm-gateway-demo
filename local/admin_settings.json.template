@@ -1,0 +1,49 @@
+{
+  "gateway": {
+    "enabled": true,
+    "url": "http://localhost:4000",
+    "apiKey": "sk-antigravity-dev-key",
+    "wireProtocol": "openai",
+    "routeWebFetch": true,
+    "customHeaders": {
+      "X-Cost-Center": "OpenSource-Demo"
+    }
+  },
+  "models": {
+    "defaultModelId": "gemini-4-neon",
+    "list": [
+      {
+        "modelId": "gemini-4-neon",
+        "displayName": "Gemini 4 Neon (LiteLLM Gateway)",
+        "provider": "google",
+        "supportsThinking": true
+      },
+      {
+        "modelId": "gemini-4-carbon",
+        "displayName": "Gemini 4 Carbon (LiteLLM Gateway)",
+        "provider": "google",
+        "supportsThinking": true
+      },
+      {
+        "modelId": "gemini-4-hydrogen",
+        "displayName": "Gemini 4 Hydrogen (LiteLLM Gateway)",
+        "provider": "google"
+      },
+      {
+        "modelId": "gpt-oss-120b-maas",
+        "maxTokens": 131072
+      }
+    ]
+  },
+  "agentControls": {
+    "permissionPreset": "default",
+    "remotePermissionPreset": "auto"
+  },
+  "browserControls": {
+    "browserEnabled": false
+  },
+  "featureControls": {
+    "remoteControlEnabled": false,
+    "remoteAgentsEnabled": false
+  }
+}

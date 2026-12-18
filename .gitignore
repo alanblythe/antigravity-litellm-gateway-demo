@@ -2,4 +2,10 @@
 *.log
 .DS_Store
 __pycache__/
+terraform/.terraform/
+terraform/.terraform.lock.hcl
+terraform/*.tfstate
+terraform/*.tfstate.*
+terraform/terraform.tfvars
+terraform/generated/
 .venv/

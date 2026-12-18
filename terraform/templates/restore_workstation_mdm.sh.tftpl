@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+OS_NAME="$(uname -s)"
+case "$OS_NAME" in
+  Darwin)
+    TARGET_DIR="/Library/Application Support/Antigravity"
+    ;;
+  Linux)
+    TARGET_DIR="/etc/antigravity"
+    ;;
+  *)
+    echo "Unsupported OS: $OS_NAME" >&2
+    exit 1
+    ;;
+esac
+
+TARGET_FILE="$TARGET_DIR/admin_settings.json"
+BACKUP_FILE="$TARGET_DIR/admin_settings.json.pre-terraform.bak"
+
+if [ -f "$BACKUP_FILE" ]; then
+  sudo mv "$BACKUP_FILE" "$TARGET_FILE"
+  echo "Restored previous admin_settings.json from $BACKUP_FILE"
+elif [ -f "$TARGET_FILE" ]; then
+  sudo rm -f "$TARGET_FILE"
+  echo "Removed $TARGET_FILE (no prior backup existed)"
+else
+  echo "Nothing to restore ($TARGET_FILE does not exist)"
+fi
+
+echo "Restart Antigravity Desktop App (or CLI) for changes to take effect."

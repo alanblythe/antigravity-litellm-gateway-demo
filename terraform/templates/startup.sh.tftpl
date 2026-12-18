@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+if ! command -v podman >/dev/null 2>&1; then
+  apt-get update -y
+  apt-get install -y podman curl
+fi
+
+install -d -m 755 /etc/litellm
+echo "${litellm_config_b64}" | base64 -d > /etc/litellm/config.yaml
+chmod 644 /etc/litellm/config.yaml
+
+cat > /etc/systemd/system/antigravity-litellm-gateway.service <<EOF
+[Unit]
+Description=Antigravity LiteLLM Enterprise Gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Restart=always
+RestartSec=5
+ExecStartPre=-/usr/bin/podman rm -f antigravity-litellm-gateway
+ExecStart=/usr/bin/podman run --rm --name antigravity-litellm-gateway \
+  --network=host \
+  -v /etc/litellm/config.yaml:/app/config.yaml:ro \
+  -e VERTEX_PROJECT=${project_id} \
+  -e VERTEX_LOCATION=global \
+  -e LITELLM_MASTER_KEY=${gateway_api_key} \
+  ${litellm_image} \
+  --config /app/config.yaml --host ${litellm_bind} --port 4000
+ExecStop=/usr/bin/podman stop -t 10 antigravity-litellm-gateway
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now antigravity-litellm-gateway.service
+
+%{ if install_vm_mdm ~}
+install -d -m 755 -o root -g root /etc/antigravity
+echo "${vm_admin_settings_b64}" | base64 -d > /etc/antigravity/admin_settings.json
+chown root:root /etc/antigravity/admin_settings.json
+chmod 644 /etc/antigravity/admin_settings.json
+%{ endif ~}
